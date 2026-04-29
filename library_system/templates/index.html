@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CloudLib — Library Management System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<!-- ── LOADER ── -->
+<div id="loader" class="loader-overlay">
+  <div class="loader-book">
+    <div class="loader-page"></div>
+    <div class="loader-page"></div>
+    <div class="loader-page"></div>
+  </div>
+  <p class="loader-text">CloudLib</p>
+</div>
+
+<!-- ── AUTH SCREENS ── -->
+<div id="auth-screen" class="auth-screen hidden">
+  <div class="auth-split">
+    <div class="auth-brand">
+      <div class="brand-logo">📚</div>
+      <h1 class="brand-name">CloudLib</h1>
+      <p class="brand-tagline">Your intelligent library, in the cloud.</p>
+      <div class="brand-features">
+        <div class="brand-feat">🤖 AI Book Recommendations</div>
+        <div class="brand-feat">🔔 Smart Due Date Alerts</div>
+        <div class="brand-feat">💬 24/7 AI Chat Support</div>
+        <div class="brand-feat">📊 Real-time Availability</div>
+      </div>
+    </div>
+    <div class="auth-form-panel">
+      <!-- Login Form -->
+      <div id="login-form" class="auth-card">
+        <h2>Welcome back</h2>
+        <p class="auth-sub">Sign in to your library account</p>
+        <div class="form-group">
+          <label>Email address</label>
+          <input type="email" id="login-email" placeholder="you@example.com" />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="login-password" placeholder="••••••••" />
+        </div>
+        <div id="login-error" class="form-error hidden"></div>
+        <button class="btn-primary btn-full" onclick="doLogin()">Sign In</button>
+        <p class="auth-switch">New member? <a href="#" onclick="switchAuth('register')">Create account</a></p>
+      </div>
+
+      <!-- Register Form -->
+      <div id="register-form" class="auth-card hidden">
+        <h2>Join CloudLib</h2>
+        <p class="auth-sub">Create your library membership</p>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="reg-name" placeholder="Jane Doe" />
+          </div>
+          <div class="form-group">
+            <label>Phone</label>
+            <input type="tel" id="reg-phone" placeholder="+91 99999 00000" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Email address</label>
+          <input type="email" id="reg-email" placeholder="you@example.com" />
+        </div>
+        <div class="form-group">
+          <label>Password <span class="hint">(min 8 characters)</span></label>
+          <input type="password" id="reg-password" placeholder="••••••••" />
+        </div>
+        <div id="reg-error" class="form-error hidden"></div>
+        <button class="btn-primary btn-full" onclick="doRegister()">Create Account</button>
+        <p class="auth-switch">Already a member? <a href="#" onclick="switchAuth('login')">Sign in</a></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── MAIN APP ── -->
+<div id="app" class="app hidden">
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <span class="sidebar-logo">📚</span>
+      <span class="sidebar-brand">CloudLib</span>
+    </div>
+    <nav class="sidebar-nav" id="sidebar-nav">
+      <!-- Populated by JS based on role -->
+    </nav>
+    <div class="sidebar-user" id="sidebar-user">
+      <!-- User info populated by JS -->
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="main-wrap">
+    <!-- Top bar -->
+    <header class="topbar">
+      <button class="topbar-menu-btn" onclick="toggleSidebar()">☰</button>
+      <div class="topbar-search">
+        <input type="search" id="global-search" placeholder="Search books, authors, ISBN…" oninput="globalSearch(this.value)" />
+        <span class="search-icon">🔍</span>
+        <div class="search-dropdown hidden" id="search-dropdown"></div>
+      </div>
+      <div class="topbar-actions">
+        <button class="topbar-btn notif-btn" onclick="toggleNotifications()" title="Notifications">
+          🔔
+          <span class="notif-badge hidden" id="notif-badge">0</span>
+        </button>
+        <button class="topbar-btn" onclick="toggleChatbot()" title="AI Assistant">💬</button>
+        <div class="topbar-avatar" id="topbar-avatar" onclick="navigateTo('profile')">
+          <img src="/static/images/default.png" alt="Avatar" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 40 40%22><rect fill=%22%231e3a5f%22 width=%2240%22 height=%2240%22/><text y=%2226%22 x=%2212%22 font-size=%2218%22>👤</text></svg>'" />
+        </div>
+      </div>
+    </header>
+
+    <!-- Notifications Dropdown -->
+    <div class="notif-panel hidden" id="notif-panel"></div>
+
+    <!-- Pages -->
+    <main class="content" id="content">
+      <!-- Rendered by JS -->
+    </main>
+  </div>
+</div>
+
+<!-- ── CHATBOT WIDGET ── -->
+<div class="chatbot-widget hidden" id="chatbot-widget">
+  <div class="chatbot-header">
+    <span>🤖 LibBot — AI Assistant</span>
+    <button onclick="toggleChatbot()">✕</button>
+  </div>
+  <div class="chatbot-messages" id="chatbot-messages">
+    <div class="bot-msg">
+      👋 Hi! I'm LibBot. Ask me anything about books, due dates, fines, reservations, or how to use the library!
+    </div>
+  </div>
+  <div class="chatbot-input-row">
+    <input type="text" id="chatbot-input" placeholder="Ask a question…" onkeydown="if(event.key==='Enter')sendChatMessage()" />
+    <button class="btn-send" onclick="sendChatMessage()">➤</button>
+  </div>
+</div>
+
+<!-- ── MODAL ── -->
+<div class="modal-overlay hidden" id="modal-overlay" onclick="closeModal()">
+  <div class="modal-box" id="modal-box" onclick="event.stopPropagation()">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-container" id="toast-container"></div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>

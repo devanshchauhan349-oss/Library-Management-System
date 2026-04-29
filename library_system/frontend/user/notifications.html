@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Notifications – CloudLib</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/shared/style.css"/>
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <main class="main-content">
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+      <div>
+        <h1>Notifications 🔔</h1>
+        <p id="unread-count">Loading…</p>
+      </div>
+      <button class="btn-outline" id="mark-all-btn">✓ Mark All Read</button>
+    </div>
+
+    <div id="notif-list"><div class="page-loader"><div class="spinner"></div></div></div>
+  </main>
+</div>
+
+<button id="chatbot-btn">💬</button>
+<div id="chatbot-panel">
+  <div class="chatbot-header"><div><h4>📚 CloudLib Assistant</h4><p>Ask me anything</p></div></div>
+  <div class="chatbot-messages" id="chatbot-messages"></div>
+  <div class="chatbot-input"><input type="text" id="chatbot-input" placeholder="Type a message…"/><button id="chatbot-send">➤</button></div>
+</div>
+
+<script src="/shared/app.js"></script>
+<script>
+if (!Auth.requireLogin()) throw new Error();
+document.getElementById('sidebar-container').innerHTML = buildSidebar('notifications','user');
+initSidebar();
+
+const ICONS = { due_reminder:'⏰', overdue:'⚠️', reservation:'🔖', fine:'💰', general:'📢' };
+
+async function loadNotifications() {
+  const { ok, data } = await Http.get('/notifications');
+  if (!ok) { Toast.error('Failed to load notifications'); return; }
+
+  const unread = data.unread;
+  document.getElementById('unread-count').textContent =
+    unread > 0 ? `${unread} unread notification${unread > 1 ? 's' : ''}` : 'All caught up!';
+
+  const list = data.notifications;
+  const el = document.getElementById('notif-list');
+
+  if (!list.length) {
+    el.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">🔔</div>
+        <h3>No notifications yet</h3>
+        <p>You'll see due date reminders, overdue alerts, and reservation updates here.</p>
+      </div>`;
+    return;
+  }
+
+  el.innerHTML = list.map(n => `
+    <div class="card" style="margin-bottom:10px;display:flex;gap:14px;align-items:flex-start;
+         ${!n.is_read ? 'border-left:3px solid var(--accent)' : 'opacity:0.7'}">
+      <span style="font-size:28px;flex-shrink:0">${ICONS[n.type] || '📢'}</span>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+          <strong style="font-size:15px">${n.title || n.type.replace('_',' ').toUpperCase()}</strong>
+          <span style="font-size:12px;color:var(--text3);white-space:nowrap">${Utils.formatDate(n.created_at)}</span>
+        </div>
+        <p style="font-size:14px;color:var(--text2);margin-top:4px;line-height:1.5">${n.message}</p>
+        ${!n.is_read ? '<span class="badge badge-red" style="margin-top:6px;font-size:11px">New</span>' : ''}
+      </div>
+    </div>`).join('');
+}
+
+document.getElementById('mark-all-btn').addEventListener('click', async () => {
+  const { ok } = await Http.put('/notifications/mark-read');
+  if (ok) { Toast.success('All notifications marked as read'); loadNotifications(); }
+});
+
+loadNotifications();
+</script>
+</body>
+</html>

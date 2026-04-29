@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Manage Users – CloudLib Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/shared/style.css"/>
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>Manage Users 👥</h1>
+      <p>View and manage all library members</p>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="search-bar">
+        <div class="search-input-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="search-input" class="form-control" placeholder="Search by name or email…"/>
+        </div>
+        <span style="font-size:14px;color:var(--text2);white-space:nowrap;align-self:center" id="user-count"></span>
+      </div>
+    </div>
+
+    <div class="table-wrap card" style="padding:0">
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Fine Balance</th><th>Active Books</th><th>Status</th><th>Joined</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="users-tbody"></tbody>
+      </table>
+    </div>
+    <div id="pagination" class="pagination"></div>
+  </main>
+</div>
+
+<!-- User Detail Modal -->
+<div id="user-modal" class="modal-overlay" style="display:none">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <h3 class="modal-title" id="modal-title">User Details</h3>
+      <button class="modal-close" id="close-modal">✕</button>
+    </div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<script src="/shared/app.js"></script>
+<script>
+if (!Auth.requireLogin(true)) throw new Error();
+document.getElementById('sidebar-container').innerHTML = buildSidebar('users','admin');
+initSidebar();
+
+let currentPage = 1;
+
+async function loadUsers(page = 1) {
+  const q = document.getElementById('search-input').value.trim();
+  const params = new URLSearchParams({ page });
+  if (q) params.set('q', q);
+
+  const tbody = document.getElementById('users-tbody');
+  tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
+
+  const { ok, data } = await Http.get(`/admin/users?${params}`);
+  if (!ok) { Toast.error('Failed to load users'); return; }
+
+  currentPage = page;
+  document.getElementById('user-count').textContent = `${data.total} members`;
+
+  if (!data.users.length) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--text2)">No users found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = data.users.map(u => `
+    <tr>
+      <td style="color:var(--text3)">#${u.id}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div style="width:32px;height:32px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#fff;flex-shrink:0">${u.name.charAt(0).toUpperCase()}</div>
+          <strong>${u.name}</strong>
+        </div>
+      </td>
+      <td style="color:var(--text2)">${u.email}</td>
+      <td>${u.phone || '—'}</td>
+      <td>${u.fine_balance > 0 ? `<span style="color:var(--accent);font-weight:600">₹${u.fine_balance.toFixed(2)}</span>` : '<span style="color:var(--green)">₹0.00</span>'}</td>
+      <td style="text-align:center">—</td>
+      <td>${u.is_active ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-red">Blocked</span>'}</td>
+      <td style="color:var(--text2);font-size:12px">${Utils.formatDate(u.created_at)}</td>
+      <td>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn-outline btn-sm view-btn" data-id="${u.id}">👁️</button>
+          <button class="btn-${u.is_active ? 'danger' : 'success'} btn-sm toggle-btn" data-id="${u.id}" data-active="${u.is_active}">
+            ${u.is_active ? '🚫' : '✅'}
+          </button>
+          ${u.fine_balance > 0 ? `<button class="btn-warning btn-sm clear-fine-btn" data-id="${u.id}">💰 Clear</button>` : ''}
+        </div>
+      </td>
+    </tr>`).join('');
+
+  // View user detail
+  tbody.querySelectorAll('.view-btn').forEach(btn => btn.addEventListener('click', () => viewUser(btn.dataset.id)));
+
+  // Toggle active
+  tbody.querySelectorAll('.toggle-btn').forEach(btn => btn.addEventListener('click', async () => {
+    const action = btn.dataset.active === 'true' ? 'block' : 'activate';
+    if (!await Modal.confirm(`Are you sure you want to ${action} this user?`)) return;
+    btn.disabled = true;
+    const { ok, data } = await Http.put(`/admin/users/${btn.dataset.id}/toggle`);
+    if (ok) { Toast.success(`User ${data.is_active ? 'activated' : 'blocked'}`); loadUsers(currentPage); }
+    else Toast.error(data.error || 'Failed');
+    btn.disabled = false;
+  }));
+
+  // Clear fine
+  tbody.querySelectorAll('.clear-fine-btn').forEach(btn => btn.addEventListener('click', async () => {
+    if (!await Modal.confirm('Clear all outstanding fines for this user?')) return;
+    btn.disabled = true;
+    const { ok, data } = await Http.post('/transactions/pay-fine', { user_id: +btn.dataset.id });
+    if (ok) { Toast.success(data.message); loadUsers(currentPage); }
+    else Toast.error(data.error || 'Failed');
+    btn.disabled = false;
+  }));
+
+  Utils.buildPagination(document.getElementById('pagination'), page, data.pages, loadUsers);
+}
+
+async function viewUser(userId) {
+  const modal = document.getElementById('user-modal');
+  const body  = document.getElementById('modal-body');
+  modal.style.display = 'flex';
+  body.innerHTML = '<div class="page-loader"><div class="spinner"></div></div>';
+
+  // Fetch user transactions
+  const { ok, data } = await Http.get(`/transactions?user_id=${userId}`);
+  const txs = ok ? data.transactions : [];
+
+  body.innerHTML = `
+    <div style="margin-bottom:16px">
+      <h4 style="margin-bottom:10px;font-size:15px">Recent Transactions</h4>
+      ${txs.length === 0 ? '<p style="color:var(--text2);font-size:14px">No transactions found.</p>' : `
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Book</th><th>Issued</th><th>Due</th><th>Status</th><th>Fine</th></tr></thead>
+          <tbody>
+            ${txs.slice(0,10).map(t => `
+              <tr>
+                <td style="font-size:13px">${t.book_title}</td>
+                <td style="font-size:13px">${Utils.formatDate(t.issue_date)}</td>
+                <td style="font-size:13px">${Utils.formatDate(t.due_date)}</td>
+                <td>${Utils.statusBadge(t.status)}</td>
+                <td style="font-size:13px">${t.fine_amount > 0 ? `<span style="color:var(--accent)">₹${t.fine_amount.toFixed(2)}</span>` : '—'}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`}
+    </div>`;
+}
+
+document.getElementById('close-modal').addEventListener('click', () => {
+  document.getElementById('user-modal').style.display = 'none';
+});
+
+const debLoad = Utils.debounce(() => loadUsers(1), 350);
+document.getElementById('search-input').addEventListener('input', debLoad);
+
+loadUsers();
+</script>
+</body>
+</html>

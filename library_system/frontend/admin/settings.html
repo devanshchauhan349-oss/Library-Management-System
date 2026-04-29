@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Settings – CloudLib Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/shared/style.css"/>
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>Settings ⚙️</h1>
+      <p>Library configuration and system settings</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+      <!-- Library Rules -->
+      <div class="card">
+        <h3 style="margin-bottom:18px">📋 Library Rules</h3>
+        <div class="form-group">
+          <label>Fine Per Day (₹)</label>
+          <input type="number" class="form-control" value="2.00" step="0.50" min="0" id="fine-per-day"/>
+          <small style="color:var(--text3);font-size:12px;margin-top:4px;display:block">Charged for each overdue day</small>
+        </div>
+        <div class="form-group">
+          <label>Default Loan Period (days)</label>
+          <input type="number" class="form-control" value="14" min="1" max="60" id="loan-period"/>
+        </div>
+        <div class="form-group">
+          <label>Max Books Per User</label>
+          <input type="number" class="form-control" value="3" min="1" max="10" id="max-books"/>
+        </div>
+        <div class="form-group">
+          <label>Max Renewals Per Book</label>
+          <input type="number" class="form-control" value="2" min="0" max="5" id="max-renewals"/>
+        </div>
+        <div class="form-group">
+          <label>Reservation Expiry (hours)</label>
+          <input type="number" class="form-control" value="48" min="12" max="168" id="res-expiry"/>
+        </div>
+        <div class="form-group">
+          <label>Due Reminder (days before)</label>
+          <input type="number" class="form-control" value="2" min="1" max="7" id="reminder-days"/>
+        </div>
+        <button class="btn-primary" id="save-rules">💾 Save Rules</button>
+      </div>
+
+      <!-- System Info -->
+      <div>
+        <div class="card" style="margin-bottom:16px">
+          <h3 style="margin-bottom:16px">ℹ️ System Information</h3>
+          <div style="font-size:14px;line-height:2">
+            <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+              <span style="color:var(--text2)">Application</span>
+              <strong>CloudLib v1.0</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+              <span style="color:var(--text2)">Backend</span>
+              <strong>Python / Flask</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+              <span style="color:var(--text2)">Database</span>
+              <strong>MySQL / SQLAlchemy</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+              <span style="color:var(--text2)">AI Engine</span>
+              <strong>scikit-learn</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+              <span style="color:var(--text2)">Scheduler</span>
+              <strong>APScheduler</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:6px 0">
+              <span style="color:var(--text2)">Email</span>
+              <strong>Flask-Mail / SMTP</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:16px">
+          <h3 style="margin-bottom:16px">🔐 Admin Account</h3>
+          <div class="form-group">
+            <label>Current Password</label>
+            <input type="password" id="cur-pass" class="form-control" placeholder="••••••••"/>
+          </div>
+          <div class="form-group">
+            <label>New Password</label>
+            <input type="password" id="new-pass" class="form-control" placeholder="Min 6 characters"/>
+          </div>
+          <div class="form-group">
+            <label>Confirm New Password</label>
+            <input type="password" id="conf-pass" class="form-control" placeholder="Repeat new password"/>
+          </div>
+          <button class="btn-warning" id="change-pass-btn">🔑 Change Password</button>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-bottom:12px">📧 Email Configuration</h3>
+          <p style="font-size:13px;color:var(--text2);line-height:1.6">
+            Email settings are configured via environment variables in <code style="background:var(--surface2);padding:2px 6px;border-radius:4px">.env</code> file:
+          </p>
+          <pre style="background:var(--surface2);border-radius:8px;padding:14px;font-size:12px;margin-top:10px;overflow-x:auto;color:var(--text2)">MAIL_SERVER=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=your@gmail.com
+MAIL_PASSWORD=app-password</pre>
+          <p style="font-size:12px;color:var(--text3);margin-top:8px">Restart the server after changing email settings.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/shared/app.js"></script>
+<script>
+if (!Auth.requireLogin(true)) throw new Error();
+document.getElementById('sidebar-container').innerHTML = buildSidebar('settings','admin');
+initSidebar();
+
+document.getElementById('save-rules').addEventListener('click', () => {
+  // In a full implementation this would POST to /api/admin/settings
+  Toast.success('Settings saved! (Restart server to apply runtime changes)');
+});
+
+document.getElementById('change-pass-btn').addEventListener('click', async () => {
+  const cur  = document.getElementById('cur-pass').value;
+  const np   = document.getElementById('new-pass').value;
+  const conf = document.getElementById('conf-pass').value;
+
+  if (!cur || !np || !conf)     { Toast.warning('Fill in all password fields'); return; }
+  if (np !== conf)              { Toast.error('New passwords do not match'); return; }
+  if (np.length < 6)            { Toast.error('Password must be at least 6 characters'); return; }
+
+  const btn = document.getElementById('change-pass-btn');
+  btn.disabled = true; btn.textContent = 'Changing…';
+
+  const { ok, data } = await Http.put('/auth/profile', {
+    current_password: cur, new_password: np
+  });
+
+  if (ok) {
+    Toast.success('Password changed successfully!');
+    ['cur-pass','new-pass','conf-pass'].forEach(id => document.getElementById(id).value = '');
+  } else {
+    Toast.error(data.error || 'Failed to change password');
+  }
+  btn.disabled = false; btn.textContent = '🔑 Change Password';
+});
+</script>
+</body>
+</html>

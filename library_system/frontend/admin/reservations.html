@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Reservations – CloudLib Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/shared/style.css"/>
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>Reservations 🔖</h1>
+      <p>Manage all book reservation requests</p>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <select id="status-filter" class="form-control" style="width:160px">
+          <option value="">All Status</option>
+          <option value="pending">Pending</option>
+          <option value="ready">Ready</option>
+          <option value="cancelled">Cancelled</option>
+          <option value="fulfilled">Fulfilled</option>
+        </select>
+        <span style="font-size:14px;color:var(--text2)" id="res-count"></span>
+      </div>
+    </div>
+
+    <div class="table-wrap card" style="padding:0">
+      <table>
+        <thead>
+          <tr><th>ID</th><th>User</th><th>Book</th><th>Reserved At</th><th>Expires</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="res-tbody"></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<script src="/shared/app.js"></script>
+<script>
+if (!Auth.requireLogin(true)) throw new Error();
+document.getElementById('sidebar-container').innerHTML = buildSidebar('reservations','admin');
+initSidebar();
+
+async function loadReservations() {
+  const status = document.getElementById('status-filter').value;
+  const tbody  = document.getElementById('res-tbody');
+  tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
+
+  const { ok, data } = await Http.get('/reservations');
+  if (!ok) { Toast.error('Failed to load'); return; }
+
+  let list = data.reservations;
+  if (status) list = list.filter(r => r.status === status);
+
+  document.getElementById('res-count').textContent = `${list.length} records`;
+
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--text2)">No reservations found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(r => `
+    <tr>
+      <td style="color:var(--text3)">#${r.id}</td>
+      <td><strong>${r.user_name}</strong></td>
+      <td>${r.book_title}</td>
+      <td style="font-size:13px;color:var(--text2)">${Utils.formatDate(r.reserved_at)}</td>
+      <td style="font-size:13px;color:var(--text2)">${r.expires_at ? Utils.formatDate(r.expires_at) : '—'}</td>
+      <td>${Utils.statusBadge(r.status)}</td>
+      <td>
+        ${(r.status === 'pending' || r.status === 'ready') ? `<button class="btn-danger btn-sm cancel-btn" data-id="${r.id}">Cancel</button>` : '—'}
+      </td>
+    </tr>`).join('');
+
+  tbody.querySelectorAll('.cancel-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!await Modal.confirm('Cancel this reservation?')) return;
+      btn.disabled = true;
+      const { ok } = await Http.put(`/reservations/${btn.dataset.id}/cancel`);
+      if (ok) { Toast.success('Reservation cancelled'); loadReservations(); }
+      else { Toast.error('Failed'); btn.disabled = false; }
+    });
+  });
+}
+
+document.getElementById('status-filter').addEventListener('change', loadReservations);
+loadReservations();
+</script>
+</body>
+</html>

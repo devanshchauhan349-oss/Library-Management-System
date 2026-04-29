@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Dashboard – CloudLib</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/shared/style.css" />
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+
+  <main class="main-content">
+    <div class="page-header">
+      <h1 id="greeting">Good morning! 👋</h1>
+      <p>Here's a summary of your library activity</p>
+    </div>
+
+    <!-- ── STAT CARDS ──────────────────────────────────────── -->
+    <div class="stats-grid" id="stats-grid">
+      <div class="stat-card"><div class="stat-icon">📖</div><div class="stat-card-label">Books Borrowed</div><div class="stat-card-value" id="s-borrowed">—</div></div>
+      <div class="stat-card"><div class="stat-icon">⏰</div><div class="stat-card-label">Due Soon</div><div class="stat-card-value" id="s-due">—</div></div>
+      <div class="stat-card"><div class="stat-icon">⚠️</div><div class="stat-card-label">Overdue</div><div class="stat-card-value" id="s-overdue" style="color:var(--accent)">—</div></div>
+      <div class="stat-card"><div class="stat-icon">💰</div><div class="stat-card-label">Fine Balance</div><div class="stat-card-value" id="s-fine" style="color:var(--accent2)">—</div></div>
+    </div>
+
+    <!-- ── ACTIVE LOANS ────────────────────────────────────── -->
+    <div class="card" style="margin-bottom:20px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <h3>📚 Active Loans</h3>
+        <a href="my-books.html" class="btn-outline btn-sm">View All</a>
+      </div>
+      <div id="active-loans"><div class="spinner"></div></div>
+    </div>
+
+    <!-- ── AI RECOMMENDATIONS ─────────────────────────────── -->
+    <div class="card" style="margin-bottom:20px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <div>
+          <h3>🤖 Recommended for You</h3>
+          <p style="font-size:13px;color:var(--text2);margin-top:2px">Based on your reading history</p>
+        </div>
+        <a href="books.html" class="btn-outline btn-sm">Browse All</a>
+      </div>
+      <div class="books-grid" id="rec-books"><div class="spinner"></div></div>
+    </div>
+
+    <!-- ── NOTIFICATIONS ──────────────────────────────────── -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <h3>🔔 Recent Notifications</h3>
+        <a href="notifications.html" class="btn-outline btn-sm">View All</a>
+      </div>
+      <div id="recent-notifs"></div>
+    </div>
+  </main>
+</div>
+
+<!-- Chatbot -->
+<button id="chatbot-btn" title="Ask CloudLib Assistant">💬</button>
+<div id="chatbot-panel">
+  <div class="chatbot-header">
+    <div>
+      <h4>📚 CloudLib Assistant</h4>
+      <p>Ask me anything about the library</p>
+    </div>
+  </div>
+  <div class="chatbot-messages" id="chatbot-messages"></div>
+  <div class="chatbot-input">
+    <input type="text" id="chatbot-input" placeholder="Type a message…" />
+    <button id="chatbot-send">➤</button>
+  </div>
+</div>
+
+<script src="/shared/app.js"></script>
+<script>
+if (!Auth.requireLogin()) throw new Error('Not logged in');
+const user = Auth.getUser();
+
+// ── Greeting ──────────────────────────────────────────────────
+const hour = new Date().getHours();
+const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+document.getElementById('greeting').textContent = `${greet}, ${user.name}! 👋`;
+
+// ── Sidebar ───────────────────────────────────────────────────
+document.getElementById('sidebar-container').innerHTML = buildSidebar('dashboard', 'user');
+initSidebar();
+
+// ── Load dashboard data ───────────────────────────────────────
+async function loadDashboard() {
+  const [txRes, notifRes, recRes] = await Promise.all([
+    Http.get('/transactions?status=issued'),
+    Http.get('/notifications'),
+    Http.get('/recommendations'),
+  ]);
+
+  // Stats
+  const txs      = txRes.ok  ? txRes.data.transactions  : [];
+  const notifs   = notifRes.ok ? notifRes.data.notifications : [];
+  const today    = new Date();
+
+  let dueSoon = 0, overdue = 0;
+  txs.forEach(t => {
+    const d = Utils.daysUntil(t.due_date);
+    if (d !== null && d < 0) overdue++;
+    else if (d !== null && d <= 2) dueSoon++;
+  });
+
+  document.getElementById('s-borrowed').textContent = txs.length;
+  document.getElementById('s-due').textContent = dueSoon;
+  document.getElementById('s-overdue').textContent = overdue;
+  document.getElementById('s-fine').textContent = `₹${(user.fine_balance || 0).toFixed(2)}`;
+
+  // Active loans table
+  const loansEl = document.getElementById('active-loans');
+  if (!txs.length) {
+    loansEl.innerHTML = `<div class="empty-state"><div class="empty-icon">📭</div><h3>No active loans</h3><p>Browse books and ask admin to issue them.</p><a href="books.html" class="btn-primary" style="margin-top:12px;display:inline-flex">Browse Books</a></div>`;
+  } else {
+    loansEl.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Book</th><th>Author</th><th>Issue Date</th><th>Due Date</th><th>Status</th></tr></thead>
+          <tbody>
+            ${txs.slice(0,5).map(t => `
+              <tr>
+                <td><strong>${t.book_title}</strong></td>
+                <td>${t.book_author}</td>
+                <td>${Utils.formatDate(t.issue_date)}</td>
+                <td>${Utils.formatDate(t.due_date)}</td>
+                <td>${Utils.dueBadge(t.due_date, t.status)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  // Recommendations
+  const recEl = document.getElementById('rec-books');
+  const recs  = recRes.ok ? recRes.data.recommendations : [];
+  if (!recs.length) {
+    recEl.innerHTML = '<p style="color:var(--text2);font-size:14px">Borrow some books first to get personalised recommendations!</p>';
+  } else {
+    recEl.innerHTML = recs.map(b => bookCard(b)).join('');
+    recEl.querySelectorAll('.book-card').forEach(c => {
+      c.addEventListener('click', () => viewBook(c.dataset.id));
+    });
+  }
+
+  // Notifications
+  const notifEl = document.getElementById('recent-notifs');
+  const recent  = notifs.slice(0, 5);
+  if (!recent.length) {
+    notifEl.innerHTML = '<p style="color:var(--text2);font-size:14px">No notifications yet.</p>';
+  } else {
+    notifEl.innerHTML = recent.map(n => `
+      <div style="padding:12px;border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:flex-start;">
+        <span style="font-size:20px">${{due_reminder:'⏰',overdue:'⚠️',reservation:'🔖',fine:'💰',general:'📢'}[n.type]||'📢'}</span>
+        <div>
+          <div style="font-weight:600;font-size:14px;${!n.is_read?'color:var(--text)':'color:var(--text2)'}">${n.title||n.type}</div>
+          <div style="font-size:13px;color:var(--text2);margin-top:2px">${n.message}</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">${Utils.formatDate(n.created_at)}</div>
+        </div>
+      </div>`).join('');
+  }
+}
+
+function bookCard(b) {
+  return `
+    <div class="book-card" data-id="${b.id}">
+      <div class="book-cover">
+        ${b.cover_image ? `<img src="${b.cover_image}" alt="${b.title}" onerror="this.parentElement.innerHTML='📚'" />` : '📚'}
+        <span class="book-avail">${Utils.availBadge(b)}</span>
+      </div>
+      <div class="book-card-info">
+        <div class="book-card-title">${b.title}</div>
+        <div class="book-card-author">${b.author}</div>
+        <div class="book-card-footer">
+          <span class="book-rating">${Utils.starRating(b.rating)} ${b.rating.toFixed(1)}</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+function viewBook(id) {
+  window.location.href = `book-detail.html?id=${id}`;
+}
+
+loadDashboard();
+</script>
+</body>
+</html>

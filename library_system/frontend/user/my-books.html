@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>My Books – CloudLib</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/shared/style.css"/>
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>My Books 📖</h1>
+      <p>Track your active loans, history, and fines</p>
+    </div>
+
+    <!-- Fine alert -->
+    <div id="fine-alert" style="display:none;background:rgba(233,69,96,0.1);border:1px solid var(--accent);border-radius:10px;padding:14px 18px;margin-bottom:20px;font-size:14px;">
+      ⚠️ You have an outstanding fine of <strong id="fine-amount"></strong>. Please clear it at the library counter.
+    </div>
+
+    <!-- Tabs -->
+    <div style="display:flex;gap:4px;margin-bottom:20px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px;width:fit-content">
+      <button class="tab-btn active" data-tab="active" style="padding:8px 20px;border-radius:8px;border:none;cursor:pointer;font-size:14px;font-family:inherit;background:var(--accent);color:#fff;transition:all 0.2s">Active</button>
+      <button class="tab-btn" data-tab="history" style="padding:8px 20px;border-radius:8px;border:none;cursor:pointer;font-size:14px;font-family:inherit;background:transparent;color:var(--text2);transition:all 0.2s">History</button>
+    </div>
+
+    <div id="tab-content"><div class="page-loader"><div class="spinner"></div></div></div>
+  </main>
+</div>
+
+<button id="chatbot-btn">💬</button>
+<div id="chatbot-panel">
+  <div class="chatbot-header"><div><h4>📚 CloudLib Assistant</h4><p>Ask about due dates & fines</p></div></div>
+  <div class="chatbot-messages" id="chatbot-messages"></div>
+  <div class="chatbot-input"><input type="text" id="chatbot-input" placeholder="e.g. When are my books due?"/><button id="chatbot-send">➤</button></div>
+</div>
+
+<script src="/shared/app.js"></script>
+<script>
+if (!Auth.requireLogin()) throw new Error();
+document.getElementById('sidebar-container').innerHTML = buildSidebar('my-books','user');
+initSidebar();
+const user = Auth.getUser();
+
+// Fine alert
+if (user.fine_balance > 0) {
+  document.getElementById('fine-alert').style.display = 'block';
+  document.getElementById('fine-amount').textContent = `₹${user.fine_balance.toFixed(2)}`;
+}
+
+let activeTab = 'active';
+
+async function loadActive() {
+  const { ok, data } = await Http.get('/transactions?status=issued');
+  const el = document.getElementById('tab-content');
+
+  const txs = ok ? data.transactions : [];
+  if (!txs.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">📭</div><h3>No active loans</h3><p>Visit the library to borrow books.</p><a href="books.html" class="btn-primary" style="margin-top:12px;display:inline-flex">Browse Books</a></div>`;
+    return;
+  }
+
+  el.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Book Title</th><th>Author</th><th>Issued</th><th>Due Date</th><th>Status</th><th>Renew</th></tr></thead>
+        <tbody id="active-tbody">
+          ${txs.map(t => `
+            <tr>
+              <td><strong>${t.book_title}</strong></td>
+              <td style="color:var(--text2)">${t.book_author}</td>
+              <td>${Utils.formatDate(t.issue_date)}</td>
+              <td>${Utils.formatDate(t.due_date)}</td>
+              <td>${Utils.dueBadge(t.due_date, t.status)}</td>
+              <td>
+                <button class="btn-outline btn-sm renew-btn" data-id="${t.id}"
+                  ${t.renewed_count >= 2 ? 'disabled title="Max renewals reached"' : ''}>
+                  🔄 Renew
+                </button>
+              </td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+
+  el.querySelectorAll('.renew-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!await Modal.confirm('Renew this book? The due date will be extended by 14 days.')) return;
+      btn.disabled = true; btn.textContent = 'Renewing…';
+      const { ok, data } = await Http.put(`/transactions/renew/${btn.dataset.id}`);
+      if (ok) { Toast.success('Book renewed! New due date: ' + Utils.formatDate(data.transaction.due_date)); loadActive(); }
+      else { Toast.error(data.error || 'Renewal failed'); btn.disabled = false; btn.textContent = '🔄 Renew'; }
+    });
+  });
+}
+
+async function loadHistory() {
+  const { ok, data } = await Http.get('/transactions?status=returned');
+  const el = document.getElementById('tab-content');
+  const txs = ok ? data.transactions : [];
+
+  if (!txs.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">📚</div><h3>No borrowing history yet</h3></div>`;
+    return;
+  }
+
+  el.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Book Title</th><th>Author</th><th>Issued</th><th>Returned</th><th>Fine</th><th>Status</th></tr></thead>
+        <tbody>
+          ${txs.map(t => `
+            <tr>
+              <td><strong>${t.book_title}</strong></td>
+              <td style="color:var(--text2)">${t.book_author}</td>
+              <td>${Utils.formatDate(t.issue_date)}</td>
+              <td>${Utils.formatDate(t.return_date)}</td>
+              <td>${t.fine_amount > 0 ? `<span style="color:var(--accent)">₹${t.fine_amount.toFixed(2)}</span>` : '—'}</td>
+              <td>${Utils.statusBadge(t.status)}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+// Tabs
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      b.style.background = 'transparent'; b.style.color = 'var(--text2)';
+    });
+    btn.style.background = 'var(--accent)'; btn.style.color = '#fff';
+    activeTab = btn.dataset.tab;
+    if (activeTab === 'active') loadActive(); else loadHistory();
+  });
+});
+
+loadActive();
+</script>
+</body>
+</html>

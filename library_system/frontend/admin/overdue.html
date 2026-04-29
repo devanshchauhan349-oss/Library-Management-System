@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Overdue Books – CloudLib Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/shared/style.css"/>
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <main class="main-content">
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+      <div>
+        <h1>Overdue Books ⚠️</h1>
+        <p>Books past their due date — fines accumulating daily</p>
+      </div>
+      <button class="btn-warning" id="refresh-btn">🔄 Refresh & Recalculate</button>
+    </div>
+
+    <!-- Summary cards -->
+    <div class="stats-grid" style="margin-bottom:20px">
+      <div class="stat-card"><span class="stat-icon">⚠️</span><div class="stat-card-label">Overdue Books</div><div class="stat-card-value" id="s-count" style="color:var(--accent)">—</div></div>
+      <div class="stat-card"><span class="stat-icon">💰</span><div class="stat-card-label">Total Fines Outstanding</div><div class="stat-card-value" id="s-total-fine" style="color:var(--accent2)">—</div></div>
+      <div class="stat-card"><span class="stat-icon">👥</span><div class="stat-card-label">Users Affected</div><div class="stat-card-value" id="s-users">—</div></div>
+      <div class="stat-card"><span class="stat-icon">📅</span><div class="stat-card-label">Avg Days Overdue</div><div class="stat-card-value" id="s-avg-days">—</div></div>
+    </div>
+
+    <div class="table-wrap card" style="padding:0">
+      <table>
+        <thead>
+          <tr><th>Tx ID</th><th>User</th><th>Book</th><th>Due Date</th><th>Days Overdue</th><th>Fine (₹)</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="overdue-tbody"></tbody>
+      </table>
+    </div>
+
+    <div id="empty-state" class="empty-state" style="display:none">
+      <div class="empty-icon">✅</div>
+      <h3>No overdue books!</h3>
+      <p>All borrowed books are within their due dates.</p>
+    </div>
+  </main>
+</div>
+
+<script src="/shared/app.js"></script>
+<script>
+if (!Auth.requireLogin(true)) throw new Error();
+document.getElementById('sidebar-container').innerHTML = buildSidebar('overdue','admin');
+initSidebar();
+
+async function loadOverdue() {
+  const tbody = document.getElementById('overdue-tbody');
+  tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
+
+  const { ok, data } = await Http.get('/admin/overdue');
+  if (!ok) { Toast.error('Failed to load overdue list'); return; }
+
+  const list = data.overdue;
+  document.getElementById('empty-state').style.display = list.length ? 'none' : 'block';
+
+  if (!list.length) {
+    tbody.innerHTML = '';
+    ['s-count','s-total-fine','s-users','s-avg-days'].forEach(id => document.getElementById(id).textContent = '0');
+    return;
+  }
+
+  // Stats
+  const totalFine = list.reduce((sum, t) => sum + (t.fine_amount || 0), 0);
+  const uniqueUsers = new Set(list.map(t => t.user_id)).size;
+  const avgDays = Math.round(list.reduce((s, t) => s + t.days_overdue, 0) / list.length);
+
+  document.getElementById('s-count').textContent      = list.length;
+  document.getElementById('s-total-fine').textContent = `₹${totalFine.toFixed(2)}`;
+  document.getElementById('s-users').textContent      = uniqueUsers;
+  document.getElementById('s-avg-days').textContent   = `${avgDays}d`;
+
+  tbody.innerHTML = list.map(t => `
+    <tr>
+      <td style="color:var(--text3)">#${t.id}</td>
+      <td><strong>${t.user_name}</strong></td>
+      <td style="max-width:200px"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.book_title}</div></td>
+      <td>${Utils.formatDate(t.due_date)}</td>
+      <td><span class="badge badge-red">${t.days_overdue} days</span></td>
+      <td><strong style="color:var(--accent)">₹${(t.fine_amount||0).toFixed(2)}</strong></td>
+      <td>
+        <button class="btn-success btn-sm return-btn" data-id="${t.id}">Return</button>
+      </td>
+    </tr>`).join('');
+
+  tbody.querySelectorAll('.return-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!await Modal.confirm('Process return for this overdue book? Fine will be applied.')) return;
+      btn.disabled = true; btn.textContent = '…';
+      const { ok, data: rd } = await Http.put(`/transactions/return/${btn.dataset.id}`);
+      if (ok) {
+        Toast.success(`Returned! Fine applied: ₹${rd.fine.toFixed(2)}`);
+        loadOverdue();
+      } else {
+        Toast.error(rd.error || 'Failed');
+        btn.disabled = false; btn.textContent = 'Return';
+      }
+    });
+  });
+}
+
+document.getElementById('refresh-btn').addEventListener('click', () => {
+  Toast.info('Recalculating fines…');
+  loadOverdue();
+});
+
+loadOverdue();
+</script>
+</body>
+</html>

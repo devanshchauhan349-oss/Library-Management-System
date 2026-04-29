@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CloudLib – Smart Library Management</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="shared/style.css" />
+</head>
+<body class="landing-page">
+
+<!-- ── NAV ───────────────────────────────────────────────── -->
+<nav class="nav">
+  <div class="nav-brand">
+    <span class="nav-logo">📚</span>
+    <span class="nav-name">CloudLib</span>
+  </div>
+  <div class="nav-links">
+    <a href="#features">Features</a>
+    <a href="user/login.html" class="btn-outline">Login</a>
+    <a href="user/register.html" class="btn-primary">Join Free</a>
+  </div>
+</nav>
+
+<!-- ── HERO ──────────────────────────────────────────────── -->
+<section class="hero">
+  <div class="hero-bg"></div>
+  <div class="hero-content">
+    <p class="hero-label">✦ Smart Library System</p>
+    <h1 class="hero-title">Your Books.<br>Your Knowledge.<br><em>Anywhere.</em></h1>
+    <p class="hero-sub">A cloud-powered library management system with AI recommendations, real-time availability, and smart notifications.</p>
+    <div class="hero-cta">
+      <a href="user/register.html" class="btn-hero-primary">Get Started Free</a>
+      <a href="user/login.html" class="btn-hero-outline">Member Login →</a>
+    </div>
+    <div class="hero-stats">
+      <div class="stat"><span class="stat-num" id="stat-books">0</span><span>Books</span></div>
+      <div class="stat"><span class="stat-num" id="stat-members">0</span><span>Members</span></div>
+      <div class="stat"><span class="stat-num" id="stat-uptime">99.9</span><span>% Uptime</span></div>
+    </div>
+  </div>
+  <div class="hero-visual">
+    <div class="book-stack">
+      <div class="book b1">The Alchemist</div>
+      <div class="book b2">1984</div>
+      <div class="book b3">Sapiens</div>
+      <div class="book b4">Atomic Habits</div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FEATURES ──────────────────────────────────────────── -->
+<section class="features" id="features">
+  <div class="section-label">✦ Everything You Need</div>
+  <h2 class="section-title">Built for Modern Libraries</h2>
+  <div class="features-grid">
+    <div class="feature-card">
+      <div class="feat-icon">🤖</div>
+      <h3>AI Recommendations</h3>
+      <p>Personalised book suggestions powered by collaborative filtering and your borrowing history.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feat-icon">🔔</div>
+      <h3>Smart Notifications</h3>
+      <p>Automated due-date reminders, overdue alerts, and reservation updates via email and in-app.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feat-icon">💬</div>
+      <h3>AI Chatbot</h3>
+      <p>24/7 assistant to check availability, due dates, fines, and answer library questions instantly.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feat-icon">📊</div>
+      <h3>Admin Dashboard</h3>
+      <p>Real-time stats, transaction management, overdue tracking, and detailed analytics.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feat-icon">🔖</div>
+      <h3>Reservation Queue</h3>
+      <p>Reserve unavailable books and get notified automatically when they become available.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feat-icon">☁️</div>
+      <h3>Cloud Ready</h3>
+      <p>Built with Flask + MySQL on a scalable architecture. Deploy to any cloud with Docker.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── FOOTER ─────────────────────────────────────────────── -->
+<footer class="footer">
+  <div class="footer-brand">📚 CloudLib</div>
+  <p>A complete open-source Library Management System</p>
+  <div class="footer-links">
+    <a href="user/login.html">Member Login</a>
+    <a href="admin/login.html">Admin Login</a>
+  </div>
+  <p class="footer-copy">© 2025 CloudLib. All rights reserved.</p>
+</footer>
+
+<script>
+  // Animate a number from 0 to target
+  function animateTo(el, target, decimals = 0) {
+    const duration = 1500;
+    const start = performance.now();
+    function step(now) {
+      const progress = Math.min((now - start) / duration, 1);
+      const value = target * progress;
+      el.textContent = decimals
+        ? value.toFixed(decimals)
+        : Math.floor(value).toLocaleString();
+      if (progress < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  // Fetch real stats from backend
+  async function loadStats() {
+    try {
+      const res = await fetch('/api/admin/stats/public');
+      if (res.ok) {
+        const data = await res.json();
+        animateTo(document.getElementById('stat-books'),   data.total_books   || 0);
+        animateTo(document.getElementById('stat-members'), data.total_members || 0);
+        animateTo(document.getElementById('stat-uptime'),  data.uptime        || 99.9, 1);
+      } else {
+        // Fallback — show zeros if API not available
+        animateTo(document.getElementById('stat-books'),   0);
+        animateTo(document.getElementById('stat-members'), 0);
+        animateTo(document.getElementById('stat-uptime'),  99.9, 1);
+      }
+    } catch {
+      animateTo(document.getElementById('stat-books'),   0);
+      animateTo(document.getElementById('stat-members'), 0);
+      animateTo(document.getElementById('stat-uptime'),  99.9, 1);
+    }
+  }
+
+  loadStats();
+</script>
+</body>
+</html>

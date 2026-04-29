@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Admin Dashboard – CloudLib</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/shared/style.css"/>
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>Admin Dashboard 📊</h1>
+      <p id="last-updated">Loading stats…</p>
+    </div>
+
+    <!-- ── STAT CARDS ──────────────────────────────────────── -->
+    <div class="stats-grid" id="stats-grid">
+      <div class="stat-card"><span class="stat-icon">📚</span><div class="stat-card-label">Total Books</div><div class="stat-card-value" id="s-books">—</div></div>
+      <div class="stat-card"><span class="stat-icon">👥</span><div class="stat-card-label">Members</div><div class="stat-card-value" id="s-users">—</div></div>
+      <div class="stat-card"><span class="stat-icon">🔄</span><div class="stat-card-label">Active Issues</div><div class="stat-card-value" id="s-issues">—</div></div>
+      <div class="stat-card"><span class="stat-icon">⚠️</span><div class="stat-card-label">Overdue</div><div class="stat-card-value" id="s-overdue" style="color:var(--accent)">—</div></div>
+      <div class="stat-card"><span class="stat-icon">💰</span><div class="stat-card-label">Total Fines</div><div class="stat-card-value" id="s-fines" style="color:var(--accent2)">—</div></div>
+      <div class="stat-card"><span class="stat-icon">🔖</span><div class="stat-card-label">Reservations</div><div class="stat-card-value" id="s-reservations">—</div></div>
+      <div class="stat-card"><span class="stat-icon">📥</span><div class="stat-card-label">Issues Today</div><div class="stat-card-value" id="s-today-issues">—</div></div>
+      <div class="stat-card"><span class="stat-icon">📤</span><div class="stat-card-label">Returns Today</div><div class="stat-card-value" id="s-today-returns">—</div></div>
+      <div class="stat-card" style="position:relative"><span class="stat-icon">📋</span><div class="stat-card-label">Pending Requests</div><div class="stat-card-value" id="s-pending-requests">—</div><div id="pending-badge" style="position:absolute;top:8px;right:8px;background:var(--accent);color:white;border-radius:50%;width:20px;height:20px;display:none;align-items:center;justify-content:center;font-size:10px;font-weight:bold"></div></div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+      <!-- Monthly Trend Chart -->
+      <div class="card">
+        <h3 style="margin-bottom:16px">📈 Monthly Issues Trend</h3>
+        <canvas id="trend-chart" height="200"></canvas>
+      </div>
+      <!-- Top Books -->
+      <div class="card">
+        <h3 style="margin-bottom:16px">🏆 Top Borrowed Books</h3>
+        <div id="top-books"></div>
+      </div>
+    </div>
+
+    <!-- ── QUICK ACTIONS ───────────────────────────────────── -->
+    <div class="card" style="margin-bottom:20px">
+      <h3 style="margin-bottom:16px">⚡ Quick Actions</h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn-primary" id="issue-btn">📚 Issue Book</button>
+        <button class="btn-success" id="return-btn">🔄 Return Book</button>
+        <a href="requests.html" class="btn-outline" style="color:var(--green);border-color:var(--green)">📋 Manage Requests</a>
+        <a href="books.html" class="btn-outline">➕ Add Book</a>
+        <a href="users.html" class="btn-outline">👥 Manage Users</a>
+        <a href="overdue.html" class="btn-outline" style="color:var(--accent);border-color:var(--accent)">⚠️ View Overdue</a>
+      </div>
+    </div>
+
+    <!-- ── DUE SOON ALERT ──────────────────────────────────── -->
+    <div class="card">
+      <h3 style="margin-bottom:16px">📅 Due In Next 3 Days</h3>
+      <div id="due-soon-list"><div class="spinner"></div></div>
+    </div>
+
+    <!-- ── PENDING REQUESTS PREVIEW ───────────────────────── -->
+    <div class="card" id="pending-requests-section" style="display:none;margin-top:20px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <h3>📋 Pending Requests</h3>
+        <a href="requests.html" class="btn-sm btn-outline">View All →</a>
+      </div>
+      <div id="pending-requests-preview"><div class="spinner"></div></div>
+    </div>
+  </main>
+</div>
+
+<!-- Issue Book Modal -->
+<div id="issue-modal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">📚 Issue Book</h3>
+      <button class="modal-close" id="close-issue-modal">✕</button>
+    </div>
+    <div class="form-group">
+      <label>User ID or Email</label>
+      <input type="text" id="issue-user" class="form-control" placeholder="Enter user ID or email"/>
+    </div>
+    <div class="form-group">
+      <label>Book ID or Title</label>
+      <input type="text" id="issue-book" class="form-control" placeholder="Enter book ID"/>
+    </div>
+    <button class="btn-primary" id="confirm-issue" style="width:100%">Issue Book</button>
+  </div>
+</div>
+
+<!-- Return Book Modal -->
+<div id="return-modal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">🔄 Return Book</h3>
+      <button class="modal-close" id="close-return-modal">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Transaction ID</label>
+      <input type="number" id="return-tx-id" class="form-control" placeholder="Enter transaction ID"/>
+    </div>
+    <button class="btn-success" id="confirm-return" style="width:100%">Process Return</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="/shared/app.js"></script>
+<script>
+if (!Auth.requireLogin(true)) throw new Error();
+document.getElementById('sidebar-container').innerHTML = buildSidebar('dashboard','admin');
+initSidebar();
+
+async function loadDashboard() {
+  const { ok, data } = await Http.get('/admin/stats');
+  if (!ok) { Toast.error('Failed to load stats'); return; }
+
+  document.getElementById('s-books').textContent       = (data.total_books || 0).toLocaleString();
+  document.getElementById('s-users').textContent       = (data.total_users || 0).toLocaleString();
+  document.getElementById('s-issues').textContent      = (data.active_issues || 0).toLocaleString();
+  document.getElementById('s-overdue').textContent     = (data.overdue_count || 0).toLocaleString();
+  document.getElementById('s-fines').textContent       = `₹${(data.total_fines || 0).toFixed(2)}`;
+  document.getElementById('s-reservations').textContent= (data.pending_reserves || 0).toLocaleString();
+  document.getElementById('s-today-issues').textContent = (data.issues_today || 0).toLocaleString();
+  document.getElementById('s-today-returns').textContent= (data.returns_today || 0).toLocaleString();
+  const pendingRequests = data.pending_requests || 0;
+  document.getElementById('s-pending-requests').textContent = pendingRequests.toLocaleString();
+  
+  // Show badge if there are pending requests
+  const badgeEl = document.getElementById('pending-badge');
+  if (pendingRequests > 0) {
+    badgeEl.textContent = pendingRequests;
+    badgeEl.style.display = 'flex';
+  } else {
+    badgeEl.style.display = 'none';
+  }
+  
+  document.getElementById('last-updated').textContent   = `Last updated: ${new Date().toLocaleTimeString()}`;
+
+  // Trend chart
+  const ctx = document.getElementById('trend-chart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.monthly_trend.map(t => t.month),
+      datasets: [{
+        label: 'Books Issued',
+        data:  data.monthly_trend.map(t => t.count),
+        backgroundColor: 'rgba(233,69,96,0.6)',
+        borderColor:     'rgba(233,69,96,1)',
+        borderWidth: 1, borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#9090b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+        y: { ticks: { color: '#9090b8' }, grid: { color: 'rgba(255,255,255,0.05)' }, beginAtZero: true }
+      }
+    }
+  });
+
+  // Top books
+  const tbEl = document.getElementById('top-books');
+  tbEl.innerHTML = data.top_books.map((b, i) => `
+    <div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)">
+      <span style="font-size:18px;width:24px;text-align:center">${['🥇','🥈','🥉','4️⃣','5️⃣'][i]}</span>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${b.title}</div>
+        <div style="font-size:12px;color:var(--text2)">${b.author}</div>
+      </div>
+      <span style="font-size:12px;color:var(--accent2);white-space:nowrap">${b.borrow_count} borrows</span>
+    </div>`).join('');
+
+  // Due soon
+  const dueRes = await Http.get('/transactions?status=issued');
+  const dueSoon = dueRes.ok ? dueRes.data.transactions.filter(t => {
+    const d = Utils.daysUntil(t.due_date);
+    return d !== null && d >= 0 && d <= 3;
+  }) : [];
+
+  const dueEl = document.getElementById('due-soon-list');
+  if (!dueSoon.length) {
+    dueEl.innerHTML = '<p style="color:var(--text2);font-size:14px">No books due in the next 3 days.</p>';
+  } else {
+    dueEl.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>User</th><th>Book</th><th>Due Date</th><th>Status</th></tr></thead>
+          <tbody>
+            ${dueSoon.map(t => `
+              <tr>
+                <td>${t.user_name}</td>
+                <td>${t.book_title}</td>
+                <td>${Utils.formatDate(t.due_date)}</td>
+                <td>${Utils.dueBadge(t.due_date, t.status)}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  // Load pending requests preview
+  const reqRes = await Http.get('/requests/pending-requests');
+  const pendingReqs = reqRes.ok ? reqRes.data.requests : [];
+  const pendingSection = document.getElementById('pending-requests-section');
+  const previewEl = document.getElementById('pending-requests-preview');
+  
+  if (pendingReqs.length > 0) {
+    pendingSection.style.display = 'block';
+    previewEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:10px">
+        ${pendingReqs.slice(0, 3).map(r => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;background:rgba(255,255,255,0.02);border-radius:6px;border-left:3px solid ${r.type === 'issue' ? 'var(--green)' : 'var(--blue)'}">
+            <div style="flex:1">
+              <div style="font-size:14px;font-weight:500">${r.type === 'issue' ? '📥' : '📤'} ${r.book_name}</div>
+              <div style="font-size:12px;color:var(--text2)">${r.user_name} · ${r.user_email}</div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="btn-success btn-sm approve-btn" 
+                data-type="${r.type}" 
+                data-notif="${r.notif_id}"
+                data-uid="${r.user_id}" 
+                data-bid="${r.book_id}"
+                data-txid="${r.tx_id}"
+                data-book="${r.book_name}">
+                ✅ Approve
+              </button>
+              <button class="btn-danger btn-sm reject-btn" 
+                data-notif="${r.notif_id}"
+                data-uid="${r.user_id}"
+                data-book="${r.book_name}">
+                ❌ Reject
+              </button>
+            </div>
+          </div>`).join('')}
+      </div>
+      ${pendingReqs.length > 3 ? `<div style="margin-top:10px;text-align:center"><a href="requests.html" class="btn-sm btn-primary">View All ${pendingReqs.length} Requests →</a></div>` : ''}`;
+    
+    // Add event listeners for approve/reject buttons
+    previewEl.querySelectorAll('.approve-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!await Modal.confirm(`Approve ${btn.dataset.type} request for "${btn.dataset.book}"?`)) return;
+        btn.disabled = true; btn.textContent = 'Processing…';
+        
+        const endpoint = btn.dataset.type === 'issue' ? '/requests/approve-issue' : '/requests/approve-return';
+        const payload = btn.dataset.type === 'issue' 
+          ? { user_id: btn.dataset.uid, book_id: btn.dataset.bid, notif_id: btn.dataset.notif }
+          : { tx_id: btn.dataset.txid, notif_id: btn.dataset.notif };
+        
+        const { ok, data } = await Http.post(endpoint, payload);
+        if (ok) {
+          let msg = `${btn.dataset.type === 'issue' ? 'Issue' : 'Return'} approved!`;
+          if (data.fine > 0) msg += ` Fine applied: ₹${data.fine.toFixed(2)}`;
+          Toast.success(msg);
+          loadDashboard();
+        } else {
+          Toast.error(data.error || 'Failed');
+          btn.disabled = false; btn.textContent = '✅ Approve';
+        }
+      });
+    });
+    
+    previewEl.querySelectorAll('.reject-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!await Modal.confirm(`Reject request for "${btn.dataset.book}"?`)) return;
+        btn.disabled = true;
+        
+        const { ok } = await Http.post('/requests/reject-request', {
+          notif_id: btn.dataset.notif,
+          user_id: btn.dataset.uid,
+          book_name: btn.dataset.book,
+          reason: 'Request rejected by admin.',
+        });
+        if (ok) { 
+          Toast.success('Request rejected');
+          loadDashboard();
+        } else { 
+          Toast.error('Failed');
+          btn.disabled = false;
+        }
+      });
+    });
+  } else {
+    pendingSection.style.display = 'none';
+  }
+}
+
+// ── Issue Modal ───────────────────────────────────────────────
+document.getElementById('issue-btn').addEventListener('click', () => {
+  document.getElementById('issue-modal').style.display = 'flex';
+});
+document.getElementById('close-issue-modal').addEventListener('click', () => {
+  document.getElementById('issue-modal').style.display = 'none';
+});
+document.getElementById('confirm-issue').addEventListener('click', async () => {
+  const uid     = document.getElementById('issue-user').value.trim();
+  const book_id = document.getElementById('issue-book').value.trim();
+  if (!uid || !book_id) { Toast.warning('Please fill in both fields'); return; }
+
+  const btn = document.getElementById('confirm-issue');
+  btn.disabled = true; btn.textContent = 'Issuing…';
+  const { ok, data } = await Http.post('/transactions/issue', {
+    user_id: isNaN(uid) ? uid : +uid,
+    book_id: +book_id
+  });
+  if (ok) {
+    Toast.success('Book issued successfully!');
+    document.getElementById('issue-modal').style.display = 'none';
+    document.getElementById('issue-user').value = '';
+    document.getElementById('issue-book').value = '';
+    loadDashboard();
+  } else {
+    Toast.error(data.error || 'Issue failed');
+  }
+  btn.disabled = false; btn.textContent = 'Issue Book';
+});
+
+// ── Return Modal ──────────────────────────────────────────────
+document.getElementById('return-btn').addEventListener('click', () => {
+  document.getElementById('return-modal').style.display = 'flex';
+});
+document.getElementById('close-return-modal').addEventListener('click', () => {
+  document.getElementById('return-modal').style.display = 'none';
+});
+document.getElementById('confirm-return').addEventListener('click', async () => {
+  const txId = document.getElementById('return-tx-id').value.trim();
+  if (!txId) { Toast.warning('Enter transaction ID'); return; }
+
+  const btn = document.getElementById('confirm-return');
+  btn.disabled = true; btn.textContent = 'Processing…';
+  const { ok, data } = await Http.put(`/transactions/return/${txId}`);
+  if (ok) {
+    let msg = 'Book returned successfully!';
+    if (data.fine > 0) msg += ` Fine applied: ₹${data.fine.toFixed(2)}`;
+    Toast.success(msg);
+    document.getElementById('return-modal').style.display = 'none';
+    document.getElementById('return-tx-id').value = '';
+    loadDashboard();
+  } else {
+    Toast.error(data.error || 'Return failed');
+  }
+  btn.disabled = false; btn.textContent = 'Process Return';
+});
+
+loadDashboard();
+</script>
+</body>
+</html>

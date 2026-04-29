@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Reservations – CloudLib</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/shared/style.css"/>
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>My Reservations 🔖</h1>
+      <p>Books you've reserved — you'll be notified when they're available</p>
+    </div>
+
+    <div id="res-list"><div class="page-loader"><div class="spinner"></div></div></div>
+  </main>
+</div>
+
+<button id="chatbot-btn">💬</button>
+<div id="chatbot-panel">
+  <div class="chatbot-header"><div><h4>📚 CloudLib Assistant</h4><p>Ask about reservations</p></div></div>
+  <div class="chatbot-messages" id="chatbot-messages"></div>
+  <div class="chatbot-input"><input type="text" id="chatbot-input" placeholder="e.g. How do reservations work?"/><button id="chatbot-send">➤</button></div>
+</div>
+
+<script src="/shared/app.js"></script>
+<script>
+if (!Auth.requireLogin()) throw new Error();
+document.getElementById('sidebar-container').innerHTML = buildSidebar('reservations','user');
+initSidebar();
+
+async function loadReservations() {
+  const { ok, data } = await Http.get('/reservations');
+  const el = document.getElementById('res-list');
+
+  if (!ok) { el.innerHTML = '<p style="color:var(--accent)">Failed to load reservations.</p>'; return; }
+
+  const list = data.reservations;
+  if (!list.length) {
+    el.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">🔖</div>
+        <h3>No reservations yet</h3>
+        <p>When a book you want isn't available, you can reserve it and we'll notify you when it's ready.</p>
+        <a href="books.html" class="btn-primary" style="margin-top:14px;display:inline-flex">Browse Books</a>
+      </div>`;
+    return;
+  }
+
+  el.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:12px">
+      ${list.map(r => `
+        <div class="card" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+          <div style="font-size:32px">📗</div>
+          <div style="flex:1;min-width:200px">
+            <div style="font-size:16px;font-weight:600;margin-bottom:4px">${r.book_title}</div>
+            <div style="font-size:13px;color:var(--text2)">
+              Reserved on ${Utils.formatDate(r.reserved_at)}
+              ${r.expires_at ? ` · Expires ${Utils.formatDate(r.expires_at)}` : ''}
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            ${Utils.statusBadge(r.status)}
+            ${r.status === 'ready' ? '<span class="badge badge-green">🎉 Ready for pickup!</span>' : ''}
+            ${(r.status === 'pending' || r.status === 'ready') ? `
+              <button class="btn-danger btn-sm cancel-btn" data-id="${r.id}">Cancel</button>` : ''}
+          </div>
+        </div>`).join('')}
+    </div>
+    <div style="margin-top:20px;padding:16px;background:var(--surface2);border-radius:10px;font-size:13px;color:var(--text2)">
+      💡 <strong style="color:var(--text)">How it works:</strong> When a reserved book is returned, you'll receive an in-app and email notification. 
+      You then have <strong style="color:var(--text)">48 hours</strong> to collect it from the library counter before your reservation expires.
+    </div>`;
+
+  el.querySelectorAll('.cancel-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!await Modal.confirm('Cancel this reservation?')) return;
+      btn.disabled = true;
+      const { ok } = await Http.put(`/reservations/${btn.dataset.id}/cancel`);
+      if (ok) { Toast.success('Reservation cancelled'); loadReservations(); }
+      else { Toast.error('Failed to cancel'); btn.disabled = false; }
+    });
+  });
+}
+
+loadReservations();
+</script>
+</body>
+</html>

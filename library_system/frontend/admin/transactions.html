@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Transactions – CloudLib Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/shared/style.css"/>
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <main class="main-content">
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+      <div><h1>Transactions 🔄</h1><p>All book issue and return records</p></div>
+      <div style="display:flex;gap:10px">
+        <button class="btn-primary" id="issue-btn">📚 Issue Book</button>
+        <button class="btn-success" id="return-btn">🔄 Return Book</button>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card" style="margin-bottom:16px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <select id="status-filter" class="form-control" style="width:160px">
+          <option value="">All Status</option>
+          <option value="issued">Issued</option>
+          <option value="returned">Returned</option>
+          <option value="overdue">Overdue</option>
+          <option value="renewed">Renewed</option>
+        </select>
+        <span style="font-size:14px;color:var(--text2)" id="tx-count"></span>
+      </div>
+    </div>
+
+    <div class="table-wrap card" style="padding:0">
+      <table>
+        <thead>
+          <tr><th>ID</th><th>User</th><th>Book</th><th>Issued</th><th>Due</th><th>Returned</th><th>Status</th><th>Fine</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="tx-tbody"></tbody>
+      </table>
+    </div>
+    <div id="pagination" class="pagination"></div>
+  </main>
+</div>
+
+<!-- Issue Modal -->
+<div id="issue-modal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title">📚 Issue Book</h3><button class="modal-close" id="close-issue">✕</button></div>
+    <div class="form-group"><label>User ID</label><input type="number" id="issue-uid" class="form-control" placeholder="User ID"/></div>
+    <div class="form-group"><label>Book ID</label><input type="number" id="issue-bid" class="form-control" placeholder="Book ID"/></div>
+    <button class="btn-primary" id="confirm-issue" style="width:100%">Issue Book</button>
+  </div>
+</div>
+
+<!-- Return Modal -->
+<div id="return-modal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title">🔄 Return Book</h3><button class="modal-close" id="close-return">✕</button></div>
+    <div class="form-group"><label>Transaction ID</label><input type="number" id="return-txid" class="form-control" placeholder="Transaction ID"/></div>
+    <button class="btn-success" id="confirm-return" style="width:100%">Process Return</button>
+  </div>
+</div>
+
+<script src="/shared/app.js"></script>
+<script>
+if (!Auth.requireLogin(true)) throw new Error();
+document.getElementById('sidebar-container').innerHTML = buildSidebar('transactions','admin');
+initSidebar();
+
+let currentPage = 1;
+
+async function loadTransactions(page = 1) {
+  const status = document.getElementById('status-filter').value;
+  const params = new URLSearchParams({ page });
+  if (status) params.set('status', status);
+
+  const tbody = document.getElementById('tx-tbody');
+  tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:24px"><div class="spinner" style="margin:0 auto"></div></td></tr>';
+
+  const { ok, data } = await Http.get(`/transactions?${params}`);
+  if (!ok) { Toast.error('Failed to load'); return; }
+
+  currentPage = page;
+  document.getElementById('tx-count').textContent = `${data.total} records`;
+
+  if (!data.transactions.length) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--text2)">No transactions found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = data.transactions.map(t => `
+    <tr>
+      <td style="color:var(--text3)">#${t.id}</td>
+      <td>${t.user_name}</td>
+      <td style="max-width:180px"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${t.book_title}">${t.book_title}</div></td>
+      <td>${Utils.formatDate(t.issue_date)}</td>
+      <td>${Utils.formatDate(t.due_date)}</td>
+      <td>${t.return_date ? Utils.formatDate(t.return_date) : '—'}</td>
+      <td>${Utils.statusBadge(t.status)}</td>
+      <td>${t.fine_amount > 0 ? `<span style="color:var(--accent)">₹${t.fine_amount.toFixed(2)}</span>` : '—'}</td>
+      <td>
+        ${t.status !== 'returned' ? `<button class="btn-success btn-sm return-inline" data-id="${t.id}">Return</button>` : ''}
+      </td>
+    </tr>`).join('');
+
+  tbody.querySelectorAll('.return-inline').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!await Modal.confirm('Mark this book as returned?')) return;
+      btn.disabled = true; btn.textContent = '…';
+      const { ok, data: rd } = await Http.put(`/transactions/return/${btn.dataset.id}`);
+      if (ok) {
+        let msg = 'Book returned!';
+        if (rd.fine > 0) msg += ` Fine: ₹${rd.fine.toFixed(2)}`;
+        Toast.success(msg);
+        loadTransactions(currentPage);
+      } else {
+        Toast.error(rd.error || 'Failed');
+        btn.disabled = false; btn.textContent = 'Return';
+      }
+    });
+  });
+
+  Utils.buildPagination(document.getElementById('pagination'), page, data.pages, loadTransactions);
+}
+
+// Issue modal
+document.getElementById('issue-btn').addEventListener('click', () => document.getElementById('issue-modal').style.display = 'flex');
+document.getElementById('close-issue').addEventListener('click', () => document.getElementById('issue-modal').style.display = 'none');
+document.getElementById('confirm-issue').addEventListener('click', async () => {
+  const uid = +document.getElementById('issue-uid').value;
+  const bid = +document.getElementById('issue-bid').value;
+  if (!uid || !bid) { Toast.warning('Fill in both fields'); return; }
+  const btn = document.getElementById('confirm-issue');
+  btn.disabled = true; btn.textContent = '…';
+  const { ok, data } = await Http.post('/transactions/issue', { user_id: uid, book_id: bid });
+  if (ok) { Toast.success('Book issued!'); document.getElementById('issue-modal').style.display = 'none'; loadTransactions(); }
+  else Toast.error(data.error || 'Failed');
+  btn.disabled = false; btn.textContent = 'Issue Book';
+});
+
+// Return modal
+document.getElementById('return-btn').addEventListener('click', () => document.getElementById('return-modal').style.display = 'flex');
+document.getElementById('close-return').addEventListener('click', () => document.getElementById('return-modal').style.display = 'none');
+document.getElementById('confirm-return').addEventListener('click', async () => {
+  const txid = document.getElementById('return-txid').value;
+  if (!txid) { Toast.warning('Enter transaction ID'); return; }
+  const btn = document.getElementById('confirm-return');
+  btn.disabled = true; btn.textContent = '…';
+  const { ok, data } = await Http.put(`/transactions/return/${txid}`);
+  if (ok) {
+    let msg = 'Book returned!';
+    if (data.fine > 0) msg += ` Fine: ₹${data.fine.toFixed(2)}`;
+    Toast.success(msg);
+    document.getElementById('return-modal').style.display = 'none';
+    loadTransactions();
+  } else Toast.error(data.error || 'Failed');
+  btn.disabled = false; btn.textContent = 'Process Return';
+});
+
+document.getElementById('status-filter').addEventListener('change', () => loadTransactions(1));
+loadTransactions();
+</script>
+</body>
+</html>
